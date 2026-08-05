@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spatiora — Simple WebGIS</title>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+
+<style>
+  :root{
+    --ink:#0f1c1a;
+    --paper:#eef1ea;
+    --panel:#132420;
+    --panel-2:#1b3430;
+    --line:#2c4b45;
+    --moss:#4f7a68;
+    --signal:#e8b04b;
+    --text-dim:#9db3ac;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:'Segoe UI', Roboto, -apple-system, sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    overflow:hidden;
+  }
+
+  #app{
+    display:grid;
+    grid-template-columns: 300px 1fr;
+    height:100vh;
+  }
+
+  /* ---------- Sidebar ---------- */
+  #sidebar{
+    background:var(--panel);
+    color:var(--paper);
+    display:flex;
+    flex-direction:column;
+    border-right:1px solid var(--line);
+    z-index:1000;
+    height:100vh;
+    overflow:hidden;
+  }
+
+  /* Scrollable content area */
+  #sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 80px; /* space for fixed download section */
+  }
+
+  #sidebar-scroll::-webkit-scrollbar {
+    width: 5px;
+  }
+  #sidebar-scroll::-webkit-scrollbar-track {
+    background: var(--panel-2);
+  }
+  #sidebar-scroll::-webkit-scrollbar-thumb {
+    background: var(--moss);
+    border-radius: 4px;
+  }
+
+  #brand{
+    padding:20px 18px 14px 18px;
+    border-bottom:1px solid var(--line);
+  }
+  #brand h1{
+    margin:0;
+    font-size:19px;
+    letter-spacing:0.3px;
+    font-weight:700;
+  }
+  #brand h1 span{color:var(--signal);}
+  #brand p{
+    margin:6px 0 0 0;
+    font-size:12px;
+    color:var(--text-dim);
+  }
+
+  .section{
+    padding:14px 18px;
+    border-bottom:1px solid var(--line);
+  }
+  .section h2{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:1.2px;
+    color:var(--text-dim);
+    margin:0 0 10px 0;
+    font-weight:600;
+  }
+
+  .search-row{
+    display:flex;
+    gap:6px;
+  }
+  #search-input{
+    flex:1;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:8px 10px;
+    color:var(--paper);
+    font-size:13px;
+    outline:none;
+  }
+  #search-input::placeholder{color:var(--text-dim);}
+  .btn{
+    background:var(--moss);
+    color:#eef1ea;
+    border:none;
+    border-radius:6px;
+    padding:8px 12px;
+    font-size:13px;
+    cursor:pointer;
+    font-weight:600;
+    transition:filter .15s ease;
+  }
+  .btn:hover{filter:brightness(1.12);}
+  .btn.ghost{
+    background:transparent;
+    border:1px solid var(--line);
+    color:var(--paper);
+  }
+  .btn.full{width:100%;margin-top:8px;}
+  .btn.small{padding:6px 9px;font-size:12px;}
+
+  .tool-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+  }
+  .tool-btn{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:10px 6px;
+    color:var(--paper);
+    font-size:12px;
+    cursor:pointer;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:4px;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  .tool-btn:hover{border-color:var(--moss);}
+  .tool-btn.active{
+    background:var(--moss);
+    border-color:var(--moss);
+  }
+  .tool-btn .ic{font-size:16px;}
+
+  #basemap-select{
+    width:100%;
+    background:var(--panel-2);
+    color:var(--paper);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:8px;
+    font-size:13px;
+  }
+
+  #features-list{
+    flex:1;
+    min-height: 100px;
+    padding:14px 18px;
+  }
+  #features-list h2{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:1.2px;
+    color:var(--text-dim);
+    margin:0 0 10px 0;
+  }
+  .feature-item{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:8px 10px;
+    margin-bottom:6px;
+    font-size:12.5px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:6px;
+  }
+  .feature-item .ftype{
+    color:var(--signal);
+    font-weight:700;
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+    margin-right:6px;
+  }
+  .feature-item button{
+    background:none;
+    border:none;
+    color:var(--text-dim);
+    cursor:pointer;
+    font-size:14px;
+    line-height:1;
+  }
+  .feature-item button:hover{color:#e07a5f;}
+  .empty-note{
+    color:var(--text-dim);
+    font-size:12.5px;
+    line-height:1.5;
+  }
+
+  /* ---------- FIXED DOWNLOAD SECTION AT BOTTOM ---------- */
+  #download-fixed {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--panel);
+    border-top: 2px solid var(--signal);
+    padding: 12px 18px;
+    z-index: 10;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.3);
+  }
+  #download-fixed h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--text-dim);
+    margin: 0 0 6px 0;
+    font-weight: 600;
+  }
+  .download-row {
+    display: flex;
+    gap: 6px;
+  }
+  .download-row .btn {
+    flex: 1;
+    text-align: center;
+    padding: 8px 10px;
+    font-size: 13px;
+    background: var(--moss);
+    color: #eef1ea;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: filter .15s ease;
+  }
+  .download-row .btn:hover {
+    filter: brightness(1.15);
+  }
+  .download-row .btn.excel {
+    background: #1e7e34;
+  }
+  .download-row .btn.csv {
+    background: #2c6f8a;
+  }
+  .download-note {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin: 5px 0 0 0;
+    text-align: center;
+  }
+
+  #footer-status{
+    padding:10px 18px;
+    border-top:1px solid var(--line);
+    font-size:11px;
+    color:var(--text-dim);
+    display:flex;
+    justify-content:space-between;
+    background: var(--panel);
+  }
+
+  /* ---------- Map ---------- */
+  #map{
+    height:100vh;
+    width:100%;
+  }
+
+  .leaflet-popup-content-wrapper{
+    background:var(--panel);
+    color:var(--paper);
+    border-radius:8px;
+  }
+  .leaflet-popup-tip{background:var(--panel);}
+  .leaflet-popup-content{font-size:13px;margin:10px 12px;}
+  .leaflet-popup-content input{
+    width:100%;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    color:var(--paper);
+    border-radius:5px;
+    padding:5px 7px;
+    font-size:12.5px;
+    margin-top:4px;
+  }
+
+  .coord-badge{
+    position:absolute;
+    bottom:14px;
+    left:314px;
+    background:rgba(19,36,32,0.9);
+    color:var(--paper);
+    padding:6px 12px;
+    border-radius:6px;
+    font-size:11.5px;
+    font-family:'Consolas', monospace;
+    z-index:900;
+    pointer-events:none;
+  }
+
+  @media (max-width: 720px){
+    #app{grid-template-columns:1fr;}
+    #sidebar{
+      position:absolute;
+      z-index:1500;
+      width:82%;
+      max-width:300px;
+      height:100vh;
+      transform:translateX(-100%);
+      transition:transform .2s ease;
+    }
+    #sidebar.open{transform:translateX(0);}
+    #map{height:100vh;}
+    .coord-badge{left:14px;}
+    #menu-toggle{display:flex !important;}
+    #download-fixed {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+    }
+  }
+
+  #menu-toggle{
+    display:none;
+    position:absolute;
+    top:14px;
+    left:14px;
+    z-index:1600;
+    background:var(--panel);
+    color:var(--paper);
+    border:1px solid var(--line);
+    border-radius:6px;
+    width:38px;height:38px;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    font-size:18px;
+  }
+
+  /* make sidebar container relative for absolute positioning of download */
+  #sidebar {
+    position: relative;
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="sidebar">
+    <!-- Scrollable content -->
+    <div id="sidebar-scroll">
+      <div id="brand">
+        <h1>Spatiora<span>Map</span></h1>
+        <p>A simple WebGIS — search, mark, draw, measure</p>
+      </div>
+
+      <div class="section">
+        <h2>Search a place</h2>
+        <div class="search-row">
+          <input id="search-input" type="text" placeholder="e.g. Peshawar, Pakistan" />
+          <button class="btn" id="search-btn">Go</button>
+        </div>
+        <button class="btn ghost full" id="locate-btn">📍 Use my location</button>
+      </div>
+
+      <div class="section">
+        <h2>Basemap</h2>
+        <select id="basemap-select">
+          <option value="osm">Street (OpenStreetMap)</option>
+          <option value="sat">Satellite</option>
+          <option value="topo">Terrain</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+
+      <div class="section">
+        <h2>Draw tools</h2>
+        <div class="tool-grid">
+          <div class="tool-btn" data-tool="marker"><span class="ic">📌</span>Marker</div>
+          <div class="tool-btn" data-tool="polyline"><span class="ic">📏</span>Line</div>
+          <div class="tool-btn" data-tool="polygon"><span class="ic">▲</span>Polygon</div>
+          <div class="tool-btn" data-tool="rectangle"><span class="ic">▭</span>Rectangle</div>
+        </div>
+        <button class="btn ghost full" id="clear-btn">🗑 Clear all features</button>
+      </div>
+
+      <div id="features-list">
+        <h2>Features on map</h2>
+        <div id="features-inner">
+          <p class="empty-note">Nothing drawn yet. Pick a tool above, then click the map to start.</p>
+        </div>
+      </div>
+
+      <div id="footer-status">
+        <span id="feature-count">0 features</span>
+        <span>Leaflet + OSM</span>
+      </div>
+    </div>
+
+    <!-- FIXED DOWNLOAD SECTION AT BOTTOM -->
+    <div id="download-fixed">
+      <h2>📥 Export coordinates</h2>
+      <div class="download-row">
+        <button class="btn csv" id="download-csv-btn">⬇ Download CSV</button>
+        <button class="btn excel" id="download-excel-btn">⬇ Download Excel</button>
+      </div>
+      <p class="download-note">Exports all markers on map (lat, lng, label)</p>
+    </div>
+  </div>
+
+  <div style="position:relative;">
+    <div id="menu-toggle">☰</div>
+    <div id="map"></div>
+    <div class="coord-badge" id="coord-badge">lat: —, lng: —</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+<script>
+  // ---------- Fix default marker icon ----------
+  delete L.Icon.Default.prototype._getIconUrl;
+  L.Icon.Default.mergeOptions({
+    iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png',
+    iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png',
+    shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png'
+  });
+
+  // ---------- Map init ----------
+  const map = L.map('map', { zoomControl: false }).setView([34.0151, 71.5249], 12);
+  L.control.zoom({ position: 'topright' }).addTo(map);
+
+  const basemaps = {
+    osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors', maxZoom: 19
+    }),
+    sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics',
+      maxZoom: 19,
+      maxNativeZoom: 19,
+      crossOrigin: true,
+      errorTileUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/layers.png'
+    }),
+    topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+      attribution: 'Map data: &copy; OpenStreetMap contributors, SRTM | Map style: &copy; OpenTopoMap', maxZoom: 17
+    }),
+    dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO', maxZoom: 19
+    })
+  };
+  basemaps.osm.addTo(map);
+
+  document.getElementById('basemap-select').addEventListener('change', (e) => {
+    Object.values(basemaps).forEach(l => map.removeLayer(l));
+    basemaps[e.target.value].addTo(map);
+  });
+
+  // ---------- Feature layer ----------
+  const drawnItems = new L.FeatureGroup();
+  map.addLayer(drawnItems);
+
+  let featureCounter = 0;
+  const featuresListEl = document.getElementById('features-inner');
+  const featureCountEl = document.getElementById('feature-count');
+
+  function refreshFeatureCount(){
+    const n = drawnItems.getLayers().length;
+    featureCountEl.textContent = n + (n === 1 ? ' feature' : ' features');
+    if (n === 0){
+      featuresListEl.innerHTML = '<p class="empty-note">Nothing drawn yet. Pick a tool above, then click the map to start.</p>';
+    }
+  }
+
+  function labelFor(layer){
+    if (layer instanceof L.Marker) return 'Marker';
+    if (layer instanceof L.Polygon) return 'Polygon';
+    if (layer instanceof L.Rectangle) return 'Rectangle';
+    if (layer instanceof L.Polyline) return 'Line';
+    return 'Feature';
+  }
+
+  function addFeatureRow(layer){
+    featureCounter++;
+    const id = 'f' + featureCounter;
+    layer._rowId = id;
+    if (featuresListEl.querySelector('.empty-note')) featuresListEl.innerHTML = '';
+
+    const row = document.createElement('div');
+    row.className = 'feature-item';
+    row.id = id;
+    row.innerHTML = `<span><span class="ftype">${labelFor(layer)}</span>#${featureCounter}</span><button title="Remove">✕</button>`;
+
+    row.querySelector('button').addEventListener('click', () => {
+      drawnItems.removeLayer(layer);
+      row.remove();
+      refreshFeatureCount();
+    });
+    row.addEventListener('mouseenter', () => {
+      if (layer.getBounds) map.fitBounds(layer.getBounds(), { maxZoom: 16 });
+      else if (layer.getLatLng) map.panTo(layer.getLatLng());
+    });
+
+    featuresListEl.appendChild(row);
+    refreshFeatureCount();
+  }
+
+  // Marker popup: simple editable label
+  function bindMarkerPopup(marker){
+    const popupHtml = `<div><strong>Note</strong><br/><input type="text" placeholder="Add a label..." /></div>`;
+    marker.bindPopup(popupHtml);
+    marker.on('popupopen', (e) => {
+      const input = e.popup._contentNode.querySelector('input');
+      input.value = marker._label || '';
+      input.addEventListener('change', () => { marker._label = input.value; });
+    });
+  }
+
+  // ---------- Manual draw-tool toggle buttons ----------
+  let activeDrawer = null;
+  const toolButtons = document.querySelectorAll('.tool-btn');
+
+  function stopActiveDrawer(){
+    if (activeDrawer) { activeDrawer.disable(); activeDrawer = null; }
+    toolButtons.forEach(b => b.classList.remove('active'));
+  }
+
+  toolButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tool = btn.dataset.tool;
+      const wasActive = btn.classList.contains('active');
+      stopActiveDrawer();
+      if (wasActive) return;
+
+      btn.classList.add('active');
+      const options = { shapeOptions: { color: '#e8b04b', weight: 3 } };
+
+      if (tool === 'marker') activeDrawer = new L.Draw.Marker(map);
+      if (tool === 'polyline') activeDrawer = new L.Draw.Polyline(map, options);
+      if (tool === 'polygon') activeDrawer = new L.Draw.Polygon(map, options);
+      if (tool === 'rectangle') activeDrawer = new L.Draw.Rectangle(map, options);
+
+      activeDrawer.enable();
+    });
+  });
+
+  map.on(L.Draw.Event.CREATED, (e) => {
+    const layer = e.layer;
+    drawnItems.addLayer(layer);
+    if (layer instanceof L.Marker) {
+      bindMarkerPopup(layer);
+      layer._coord = layer.getLatLng();
+    }
+    addFeatureRow(layer);
+    stopActiveDrawer();
+  });
+
+  document.getElementById('clear-btn').addEventListener('click', () => {
+    drawnItems.clearLayers();
+    featuresListEl.innerHTML = '';
+    refreshFeatureCount();
+  });
+
+  // ---------- Search (Nominatim) ----------
+  async function searchPlace(query){
+    if (!query.trim()) return;
+    try{
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+      const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+      const results = await res.json();
+      if (results && results.length > 0){
+        const { lat, lon, display_name } = results[0];
+        map.setView([lat, lon], 14);
+        const marker = L.marker([lat, lon]).addTo(drawnItems);
+        marker.bindPopup(`<strong>${display_name}</strong>`).openPopup();
+        marker._coord = { lat: parseFloat(lat), lng: parseFloat(lon) };
+        addFeatureRow(marker);
+      } else {
+        alert('No results found for "' + query + '".');
+      }
+    } catch(err){
+      alert('Search failed — check your internet connection.');
+    }
+  }
+
+  document.getElementById('search-btn').addEventListener('click', () => {
+    searchPlace(document.getElementById('search-input').value);
+  });
+  document.getElementById('search-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') searchPlace(e.target.value);
+  });
+
+  // ---------- Geolocation ----------
+  document.getElementById('locate-btn').addEventListener('click', () => {
+    if (!navigator.geolocation){
+      alert('Geolocation is not supported by this browser.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const { latitude, longitude } = pos.coords;
+      map.setView([latitude, longitude], 15);
+      const marker = L.marker([latitude, longitude]).addTo(drawnItems);
+      marker.bindPopup('You are here').openPopup();
+      marker._coord = { lat: latitude, lng: longitude };
+      addFeatureRow(marker);
+    }, () => {
+      alert('Could not get your location. Check browser location permissions.');
+    });
+  });
+
+  // ---------- Coordinate readout ----------
+  const coordBadge = document.getElementById('coord-badge');
+  map.on('mousemove', (e) => {
+    coordBadge.textContent = `lat: ${e.latlng.lat.toFixed(5)}, lng: ${e.latlng.lng.toFixed(5)}`;
+  });
+
+  // ---------- Mobile sidebar toggle ----------
+  const sidebar = document.getElementById('sidebar');
+  document.getElementById('menu-toggle').addEventListener('click', () => {
+    sidebar.classList.toggle('open');
+  });
+
+  // ========== CLICK ON MAP TO ADD MARKER ==========
+  map.on('click', (e) => {
+    const lat = e.latlng.lat;
+    const lng = e.latlng.lng;
+    const marker = L.marker([lat, lng]).addTo(drawnItems);
+    marker.bindPopup(`<strong>📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}</strong><br/><em>tap to edit label</em>`);
+    bindMarkerPopup(marker);
+    marker._coord = { lat, lng };
+    addFeatureRow(marker);
+  });
+
+  // ========== EXPORT FUNCTIONS ==========
+  function getMarkerCoords() {
+    const coords = [];
+    drawnItems.eachLayer((layer) => {
+      if (layer instanceof L.Marker) {
+        let lat, lng;
+        if (layer._coord) {
+          lat = layer._coord.lat;
+          lng = layer._coord.lng;
+        } else {
+          const ll = layer.getLatLng();
+          lat = ll.lat;
+          lng = ll.lng;
+        }
+        const label = layer._label || '';
+        coords.push({ lat, lng, label });
+      }
+    });
+    return coords;
+  }
+
+  function downloadData(data, filename) {
+    if (data.length === 0) {
+      alert('No markers to export. Click on the map to add markers first.');
+      return;
+    }
+    let csv = 'lat,lng,label\n';
+    data.forEach(d => {
+      const safeLabel = d.label.replace(/"/g, '""');
+      csv += `${d.lat},${d.lng},"${safeLabel}"\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+  }
+
+  document.getElementById('download-csv-btn').addEventListener('click', () => {
+    const coords = getMarkerCoords();
+    downloadData(coords, 'spatiora_coordinates.csv');
+  });
+
+  document.getElementById('download-excel-btn').addEventListener('click', () => {
+    const coords = getMarkerCoords();
+    downloadData(coords, 'spatiora_coordinates.xls');
+  });
+
+  refreshFeatureCount();
+</script>
+</body>
+</html>
